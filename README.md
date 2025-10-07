@@ -15,3 +15,5 @@ Angles between intersecting lines will be calculated. Line pairs with a specific
 5 - Distance Between Central Station
 The distance between the intersection point of the selected lines and the robot's position will be calculated based on the angle.
 
+Main
+We are going to combine all the modules that we described above. 
