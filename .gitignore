@@ -1,0 +1,29 @@
+### Visual Studio / VSCode
+.vscode/
+*.vcxproj.user
+*.suo
+*.user
+*.VC.db
+
+# Build artifacts
+bin/
+obj/
+build/
+**/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.ilk
+*.pdb
+*.exe
+*.dll
+*.lib
+
+# vcpkg local build artifacts (keep vcpkg source; ignore installed/buildtrees)
+vcpkg/installed/
+vcpkg/buildtrees/
+vcpkg/packages/
+
+# OS files
+Thumbs.db
+.DS_Store
