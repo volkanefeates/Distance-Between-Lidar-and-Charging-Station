@@ -1,3 +1,25 @@
+#############################################################
+# Bu projede hangi dosyalar commitlenir? (Kısa açıklama)
+#
+# - Kaynak kodu ve proje dosyaları: `LidarProject/*.cpp`, `LidarProject/*.h`,
+#   `CMakeLists.txt`, `README.md` gibi kaynak/konfigürasyon dosyaları genelde commitlenir.
+# - Dokümanlar: `README.md`, lisans ve proje dokümanları commitlenir.
+# - Derleme çıktıları, paketler ve geçici/IDE dosyaları commitlenmez:
+#   örn. `LidarProject/build/`, `*.exe`, `*.dll`, `vcpkg/installed/`, `.vscode/` vb.
+#
+# Commit edilmeden önce hangi dosyaların dahil edileceğini görmek için:
+#   git status --porcelain
+#   git diff --name-only --cached
+#
+# Sadece belirli bir dosyayı commitlemek istiyorsanız (ör. sadece main.cpp):
+#   git add LidarProject/main.cpp
+#   git commit -m "Açıklayıcı mesaj"
+#
+# NOT: .gitignore yalnızca yeni/izlenmemiş (untracked) dosyaları etkiler.
+# Daha önce git tarafından izlenen (tracked) dosyaları .gitignore ile otomatik temizlemez;
+# bunları index'ten kaldırmak için `git rm --cached <dosya>` komutunu kullanın.
+#############################################################
+
 ### Visual Studio / VSCode
 .vscode/
 *.vcxproj.user
