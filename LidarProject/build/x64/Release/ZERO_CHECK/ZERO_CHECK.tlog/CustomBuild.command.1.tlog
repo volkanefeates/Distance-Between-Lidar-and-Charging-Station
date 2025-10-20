@@ -1,6 +1,6 @@
-^C:\USERS\VOLKAN\DESKTOP\PROJE1\LIDARPROJECT\BUILD\CMAKEFILES\F058C87D75ECC1750657CE3361B1DF5C\GENERATE.STAMP.RULE
+^C:\USERS\VOLKAN\DESKTOP\PROJE1\DISTANCE-BETWEEN-LIDAR-AND-CHARGING-STATION\LIDARPROJECT\BUILD\CMAKEFILES\449A84ABCB5357A09C8003640C2429EC\GENERATE.STAMP.RULE
 setlocal
-C:\mingw64\bin\cmake.exe -SC:/Users/volkan/Desktop/proje1/LidarProject -BC:/Users/volkan/Desktop/proje1/LidarProject/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/Users/volkan/Desktop/proje1/LidarProject/build/LidarProject.sln
+C:\mingw64\bin\cmake.exe -SC:/Users/volkan/Desktop/proje1/Distance-Between-Lidar-and-Charging-Station/LidarProject -BC:/Users/volkan/Desktop/proje1/Distance-Between-Lidar-and-Charging-Station/LidarProject/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/Users/volkan/Desktop/proje1/Distance-Between-Lidar-and-Charging-Station/LidarProject/build/LidarProject.sln
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone

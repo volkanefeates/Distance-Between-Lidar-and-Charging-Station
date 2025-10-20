@@ -1,13 +1,13 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <CustomBuild Include="C:\Users\volkan\Desktop\proje1\LidarProject\build\CMakeFiles\f058c87d75ecc1750657ce3361b1df5c\generate.stamp.rule">
+    <CustomBuild Include="C:\Users\volkan\Desktop\proje1\Distance-Between-Lidar-and-Charging-Station\LidarProject\build\CMakeFiles\449a84abcb5357a09c8003640c2429ec\generate.stamp.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="CMake Rules">
-      <UniqueIdentifier>{F682F091-1303-3946-A626-8F5DAC996EC0}</UniqueIdentifier>
+      <UniqueIdentifier>{A7728F5B-4EB8-30DB-9CE7-2BFD247A2CD0}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

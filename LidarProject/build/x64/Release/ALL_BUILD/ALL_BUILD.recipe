@@ -2,13 +2,13 @@
 <Project>
   <ProjectOutputs>
     <ProjectOutput>
-      <FullPath>C:\Users\volkan\Desktop\proje1\LidarProject\build\x64\Release\ZERO_CHECK</FullPath>
+      <FullPath>C:\Users\volkan\Desktop\proje1\Distance-Between-Lidar-and-Charging-Station\LidarProject\build\x64\Release\ZERO_CHECK</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>C:\Users\volkan\Desktop\proje1\LidarProject\build\Release\LidarProject.exe</FullPath>
+      <FullPath>C:\Users\volkan\Desktop\proje1\Distance-Between-Lidar-and-Charging-Station\LidarProject\build\Release\LidarProject.exe</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>C:\Users\volkan\Desktop\proje1\LidarProject\build\x64\Release\ALL_BUILD</FullPath>
+      <FullPath>C:\Users\volkan\Desktop\proje1\Distance-Between-Lidar-and-Charging-Station\LidarProject\build\x64\Release\ALL_BUILD</FullPath>
     </ProjectOutput>
   </ProjectOutputs>
   <ContentFiles />
