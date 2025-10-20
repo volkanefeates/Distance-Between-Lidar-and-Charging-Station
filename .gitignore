@@ -27,3 +27,17 @@ vcpkg/packages/
 # OS files
 Thumbs.db
 .DS_Store
+
+# Project-specific build folders
+LidarProject/build/
+LidarProject/build/**
+
+# Ignore vcpkg installed artifacts (keep vcpkg sources)
+LidarProject/vcpkg/installed/
+LidarProject/vcpkg/buildtrees/
+LidarProject/vcpkg/packages/
+
+# Ignore Visual Studio cache and logs
+*.opensdf
+*.sdf
+*.vcxproj.user
