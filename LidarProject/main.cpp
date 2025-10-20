@@ -14,12 +14,11 @@
 #include <map>
 #include <SFML/Graphics.hpp>
 
-Test
-
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
+// --- YAPILAR (STRUCTS) ---
 struct Point
 {
     double x;
