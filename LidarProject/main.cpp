@@ -776,8 +776,6 @@ std::vector<IntersectionPoint> findValidIntersections(
     return valid_intersections;
 }
 
-// !!! GÖRSELLEŞTİRME BÖLÜMÜ BAŞLANGICI (TAMAMI YENİLENDİ) !!!
-
 constexpr int WINDOW_SIZE = 800;
 constexpr float WORLD_SIZE_METERS = 6.0f;
 constexpr float SCALE_FACTOR = 130.0f;
@@ -1041,9 +1039,9 @@ int main()
     std::vector<Point> initial_data = ConvertToPoints(raw_ranges, filter_params);
 
     size_t MIN_INLIERS = 8;
-    double THRESHOLD = 0.15;
-    int MAX_ITERATIONS = 600;
-    double MAX_POINT_GAP = 0.1;
+    double THRESHOLD = 0.4;
+    int MAX_ITERATIONS = 500;
+    double MAX_POINT_GAP = 0.12;
 
     std::vector<SegmentResult> segment_list = detectLines(
         initial_data,
