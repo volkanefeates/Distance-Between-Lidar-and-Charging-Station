@@ -29,7 +29,6 @@ struct RangeParams
     double range_min;
     double range_max;
     double angle_min;
-    double angle_max;
     double angle_increment;
 };
 
@@ -242,23 +241,15 @@ std::vector<Point> ConvertToPoints(
     for (size_t i = 0; i < raw_ranges.size(); ++i)
     {
         const double range_i = raw_ranges[i];
-        // Compute angle for this measurement
-        double ang = current_angle;
-
-        // Advance angle for next index
-        current_angle += params.angle_increment;
-
-        // Skip if angle outside configured scan bounds
-        if (ang < params.angle_min - 1e-9 || ang > params.angle_max + 1e-9)
-            continue;
-
         if (is_invalid_range(range_i))
         {
+            current_angle += params.angle_increment;
             continue;
         }
         double x = range_i * std::cos(current_angle);
-        double y = range_i * std::sin(ang);
+        double y = range_i * std::sin(current_angle);
         points.push_back({x, y});
+        current_angle += params.angle_increment;
     }
     return points;
 }
@@ -1043,7 +1034,7 @@ int main()
     std::cout << "ranges array size: " << raw_ranges.size() << " eleman\n";
     std::cout << "================================================\n\n";
 
-    RangeParams filter_params = {range_min, range_max, angle_min, angle_max, angle_increment};
+    RangeParams filter_params = {range_min, range_max, angle_min, angle_increment};
     std::vector<Point> initial_data = ConvertToPoints(raw_ranges, filter_params);
 
     size_t MIN_INLIERS = 8;
