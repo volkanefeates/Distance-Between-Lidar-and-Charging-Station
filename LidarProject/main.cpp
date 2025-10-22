@@ -55,11 +55,13 @@ struct IntersectionPoint
 {
     double x;
     double y;
-    double angle_degrees;     // Angle between the two lines
-    double distance_to_robot; // Distance from robot to intersection
-    int segment_id_1;         // First segment ID
-    int segment_id_2;         // Second segment ID
+    double angle_degrees;     
+    double distance_to_robot; 
+    int segment_id_1;         
+    int segment_id_2;         
 };
+
+double INTERSECTION_TOLERANCE = 0.0;
 
 // --- BASIT TOML OKUYUCU (Ogrenci Projesi Seviyesi) ---
 class SimpleTomlParser
@@ -642,63 +644,45 @@ std::vector<SegmentResult> detectLines(
     return segment_list;
 }
 
-// --- INTERSECTION DETECTION AND ANALYSIS ---
 
+// 
 std::optional<Point> computeIntersection(const SegmentResult &seg1, const SegmentResult &seg2)
 {
-    // Line 1: (x1, y1) to (x2, y2)
     double x1 = seg1.x1, y1 = seg1.y1;
     double x2 = seg1.x2, y2 = seg1.y2;
 
-    // Line 2: (x3, y3) to (x4, y4)
     double x3 = seg2.x1, y3 = seg2.y1;
     double x4 = seg2.x2, y4 = seg2.y2;
 
-    // Compute direction vectors
     double dx1 = x2 - x1;
     double dy1 = y2 - y1;
     double dx2 = x4 - x3;
     double dy2 = y4 - y3;
 
-    // Compute determinant
     double det = dx1 * dy2 - dy1 * dx2;
 
-    // Lines are parallel or coincident
     if (std::abs(det) < 1e-9)
         return std::nullopt;
 
-    // Compute parameters t and u
     double t = ((x3 - x1) * dy2 - (y3 - y1) * dx2) / det;
     double u = ((x3 - x1) * dy1 - (y3 - y1) * dx1) / det;
-
-    // *** DEĞİŞİKLİK BURADA BAŞLIYOR: Kesişim Toleransı Ekleme ***
-    // Bu tolerans, segmentin uç noktalarından %15 kadar dışarıda kesişmeye izin verir.
-    // Lidar gürültüsü nedeniyle segment uçları tam köşeye ulaşamadığı zaman kullanılır.
-    const double INTERSECTION_TOLERANCE = 0.15;
-
-    // Check if intersection is within the extended segment bounds
+    
     if (t < (0.0 - INTERSECTION_TOLERANCE) || t > (1.0 + INTERSECTION_TOLERANCE) ||
         u < (0.0 - INTERSECTION_TOLERANCE) || u > (1.0 + INTERSECTION_TOLERANCE))
-        return std::nullopt; // Segmentlerin uzatma sınırı dışında
+        return std::nullopt; 
 
-    // *** DEĞİŞİKLİK BURADA SONA ERİYOR ***
-
-    // Compute actual intersection point
     double intersection_x = x1 + t * dx1;
     double intersection_y = y1 + t * dy1;
 
     return Point{intersection_x, intersection_y};
 }
 
-// Compute angle between two line segments in degrees
 double computeAngleBetweenLines(const SegmentResult &seg1, const SegmentResult &seg2)
 {
-    // Direction vector of line 1
     double dx1 = seg1.x2 - seg1.x1;
     double dy1 = seg1.y2 - seg1.y1;
     double len1 = std::sqrt(dx1 * dx1 + dy1 * dy1);
 
-    // Direction vector of line 2
     double dx2 = seg2.x2 - seg2.x1;
     double dy2 = seg2.y2 - seg2.y1;
     double len2 = std::sqrt(dx2 * dx2 + dy2 * dy2);
@@ -706,32 +690,25 @@ double computeAngleBetweenLines(const SegmentResult &seg1, const SegmentResult &
     if (len1 < 1e-9 || len2 < 1e-9)
         return 0.0;
 
-    // Normalize
     dx1 /= len1;
     dy1 /= len1;
     dx2 /= len2;
     dy2 /= len2;
 
-    // Dot product
     double dot = dx1 * dx2 + dy1 * dy2;
 
-    // Clamp to [-1, 1] to avoid numerical issues with acos
     dot = std::max(-1.0, std::min(1.0, dot));
 
-    // Angle in radians
     double angle_rad = std::acos(dot);
 
-    // Convert to degrees
     double angle_deg = angle_rad * 180.0 / M_PI;
 
-    // We want the acute angle (0 to 90 degrees)
     if (angle_deg > 90.0)
         angle_deg = 180.0 - angle_deg;
 
     return angle_deg;
 }
 
-// Compute Euclidean distance from robot to a point
 double distanceToRobot(const Point &p, double robot_x = 0.0, double robot_y = 0.0)
 {
     double dx = p.x - robot_x;
@@ -739,7 +716,6 @@ double distanceToRobot(const Point &p, double robot_x = 0.0, double robot_y = 0.
     return std::sqrt(dx * dx + dy * dy);
 }
 
-// Find all intersections between detected line segments and filter by angle
 std::vector<IntersectionPoint> findValidIntersections(
     const std::vector<SegmentResult> &segments,
     double min_angle_degrees = 60.0,
@@ -748,24 +724,19 @@ std::vector<IntersectionPoint> findValidIntersections(
 {
     std::vector<IntersectionPoint> valid_intersections;
 
-    // Check all pairs of segments
     for (size_t i = 0; i < segments.size(); ++i)
     {
         for (size_t j = i + 1; j < segments.size(); ++j)
         {
-            // Compute intersection
             auto intersection = computeIntersection(segments[i], segments[j]);
 
             if (!intersection.has_value())
                 continue;
 
-            // Compute angle between lines
             double angle = computeAngleBetweenLines(segments[i], segments[j]);
 
-            // Filter by minimum angle (60 degrees or higher)
             if (angle >= min_angle_degrees)
             {
-                // Compute distance to robot
                 double dist = distanceToRobot(intersection.value(), robot_x, robot_y);
 
                 IntersectionPoint ip;
@@ -773,8 +744,8 @@ std::vector<IntersectionPoint> findValidIntersections(
                 ip.y = intersection.value().y;
                 ip.angle_degrees = angle;
                 ip.distance_to_robot = dist;
-                ip.segment_id_1 = i + 1; // 1-indexed
-                ip.segment_id_2 = j + 1; // 1-indexed
+                ip.segment_id_1 = i + 1; 
+                ip.segment_id_2 = j + 1; 
 
                 valid_intersections.push_back(ip);
             }
@@ -1018,7 +989,6 @@ void visualize_lidar_data(
 // --- MAIN FONKSİYONU ---
 int main()
 {
-    // TOML dosyasından LIDAR verilerini yükle
     SimpleTomlParser config;
     if (!config.loadFromFile("scan_data_NaN.toml"))
     {
@@ -1047,9 +1017,10 @@ int main()
     std::vector<Point> initial_data = ConvertToPoints(raw_ranges, filter_params);
 
     size_t MIN_INLIERS = 8;
-    double THRESHOLD = 0.4;
-    int MAX_ITERATIONS = 500;
-    double MAX_POINT_GAP = 0.12;
+    double THRESHOLD = 0.04;
+    int MAX_ITERATIONS = 450;
+    double MAX_POINT_GAP = 0.11;
+    INTERSECTION_TOLERANCE = 0.4;
 
     std::vector<SegmentResult> segment_list = detectLines(
         initial_data,
@@ -1077,10 +1048,9 @@ int main()
         std::cout << "\n";
     }
 
-    // Find intersections between lines (angle >= 60 degrees)
     std::vector<IntersectionPoint> valid_intersections = findValidIntersections(
         segment_list,
-        60.0, // Minimum angle in degrees
+        60.0, 
         ROBOT_X,
         ROBOT_Y);
 
