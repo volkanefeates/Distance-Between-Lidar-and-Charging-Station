@@ -55,20 +55,19 @@ struct IntersectionPoint
 {
     double x;
     double y;
-    double angle_degrees;     
-    double distance_to_robot; 
-    int segment_id_1;         
-    int segment_id_2;         
+    double angle_degrees;
+    double distance_to_robot;
+    int segment_id_1;
+    int segment_id_2;
 };
 
 double INTERSECTION_TOLERANCE = 0.0;
 
-// --- BASIT TOML OKUYUCU (Ogrenci Projesi Seviyesi) ---
 class SimpleTomlParser
 {
 private:
-    std::map<std::string, std::string> values;         // Basit degerler
-    std::map<std::string, std::vector<double>> arrays; // Diziler
+    std::map<std::string, std::string> values;         // Basit
+    std::map<std::string, std::vector<double>> arrays; // Dizilerdegerler
 
 public:
     // TOML dosyasini oku
@@ -229,7 +228,7 @@ public:
     }
 };
 
-// --- KOORDİNAT DÖNÜŞÜMÜ (Değiştirilmedi) ---
+// --- KOORDİNAT DÖNÜŞÜMÜ  ---
 std::vector<Point> ConvertToPoints(
     const std::vector<double> &raw_ranges,
     const RangeParams &params)
@@ -244,28 +243,30 @@ std::vector<Point> ConvertToPoints(
     for (size_t i = 0; i < raw_ranges.size(); ++i)
     {
         const double range_i = raw_ranges[i];
-        // Compute angle for this measurement
         double ang = current_angle;
 
-        // Advance angle for next index
-        current_angle += params.angle_increment;
-
-        // Skip if angle outside configured scan bounds
         if (ang < params.angle_min - 1e-9 || ang > params.angle_max + 1e-9)
+        {
+            current_angle += params.angle_increment;
             continue;
+        }
 
         if (is_invalid_range(range_i))
         {
+            current_angle += params.angle_increment;
             continue;
         }
-        double x = range_i * std::cos(current_angle);
+
+        double x = range_i * std::cos(ang);
         double y = range_i * std::sin(ang);
         points.push_back({x, y});
+
+        current_angle += params.angle_increment;
     }
     return points;
 }
 
-// --- RANSAC GÖVDESİ (Değiştirilmedi) ---
+// --- RANSAC GÖVDESİ  ---
 class RANSAC_Core
 {
 public:
@@ -277,7 +278,6 @@ public:
         double distance_threshold,
         int max_iterations);
 
-    // Public wrapper so external code (e.g. detectLines) can refine a model from points
     LineModel refit_model_public(const std::vector<Point> &inlier_points)
     {
         return refit_model(inlier_points);
@@ -426,7 +426,6 @@ std::pair<LineModel, std::vector<int>> RANSAC_Core::find_best_model(
     return {best_model, best_inliers};
 }
 
-// --- SEGMENTASYON (detectLines - Değiştirilmedi) ---
 std::vector<SegmentResult> detectLines(
     const std::vector<Point> &data,
     size_t min_inliers_count,
@@ -477,7 +476,6 @@ std::vector<SegmentResult> detectLines(
             const Point &p_curr = indexed_inliers[k].second;
             double dist = std::sqrt(pow(p_curr.x - p_prev.x, 2) + pow(p_curr.y - p_prev.y, 2));
 
-            // Segment bitirme: ardışık değilse direkt bitir, ardışıksa sadece mesafe kontrolü yap
             bool should_break = !is_consecutive || (is_consecutive && dist > max_point_gap);
 
             if (should_break)
@@ -485,7 +483,6 @@ std::vector<SegmentResult> detectLines(
                 size_t segment_length = k - segment_start_idx;
                 if (segment_length >= min_inliers_count)
                 {
-                    // collect points for this contiguous subsegment
                     std::vector<Point> segment_points;
                     segment_points.reserve(segment_length);
                     for (size_t i = segment_start_idx; i < k; ++i)
@@ -498,10 +495,8 @@ std::vector<SegmentResult> detectLines(
                         }
                     }
 
-                    // fit a refined model using the inliers (PCA / TLS)
                     LineModel seg_model = ransac.refit_model_public(segment_points);
 
-                    // direction vector along the line = perpendicular to normal (A,B)
                     double dir_x = -seg_model.B;
                     double dir_y = seg_model.A;
                     double dnorm = std::sqrt(dir_x * dir_x + dir_y * dir_y);
@@ -514,7 +509,6 @@ std::vector<SegmentResult> detectLines(
                     dir_x /= dnorm;
                     dir_y /= dnorm;
 
-                    // compute centroid to project relative to
                     double cx = 0.0, cy = 0.0;
                     for (const auto &pp : segment_points)
                     {
@@ -524,7 +518,6 @@ std::vector<SegmentResult> detectLines(
                     cx /= double(segment_points.size());
                     cy /= double(segment_points.size());
 
-                    // Projeksiyon ile uçları hesapla AMA gerçek nokta sınırlarını aşma
                     double min_t = std::numeric_limits<double>::infinity();
                     double max_t = -std::numeric_limits<double>::infinity();
                     for (const auto &pp : segment_points)
@@ -536,7 +529,6 @@ std::vector<SegmentResult> detectLines(
                             max_t = t;
                     }
 
-                    // Uçları projeksiyon ile oluştur (noktaların tam üzerinden geçer)
                     Point p1{cx + min_t * dir_x, cy + min_t * dir_y};
                     Point p2{cx + max_t * dir_x, cy + max_t * dir_y};
 
@@ -644,37 +636,133 @@ std::vector<SegmentResult> detectLines(
     return segment_list;
 }
 
-
-// 
 std::optional<Point> computeIntersection(const SegmentResult &seg1, const SegmentResult &seg2)
 {
-    double x1 = seg1.x1, y1 = seg1.y1;
-    double x2 = seg1.x2, y2 = seg1.y2;
+    auto clamp = [](double v, double a, double b)
+    {
+        return std::max(a, std::min(b, v));
+    };
 
-    double x3 = seg2.x1, y3 = seg2.y1;
-    double x4 = seg2.x2, y4 = seg2.y2;
+    auto point_add = [](const Point &a, const Point &b)
+    { return Point{a.x + b.x, a.y + b.y}; };
+    auto point_sub = [](const Point &a, const Point &b)
+    { return Point{a.x - b.x, a.y - b.y}; };
+    auto point_mul = [](const Point &a, double s)
+    { return Point{a.x * s, a.y * s}; };
+    auto dot = [](const Point &a, const Point &b)
+    { return a.x * b.x + a.y * b.y; };
+    auto norm2 = [&](const Point &p)
+    { return dot(p, p); };
 
-    double dx1 = x2 - x1;
-    double dy1 = y2 - y1;
-    double dx2 = x4 - x3;
-    double dy2 = y4 - y3;
+    Point A{seg1.x1, seg1.y1}, B{seg1.x2, seg1.y2};
+    Point C{seg2.x1, seg2.y1}, D{seg2.x2, seg2.y2};
 
-    double det = dx1 * dy2 - dy1 * dx2;
+    Point u = point_sub(B, A);
+    Point v = point_sub(D, C);
 
-    if (std::abs(det) < 1e-9)
-        return std::nullopt;
+    double denom = u.x * v.y - u.y * v.x;
+    const double EPS = 1e-12;
 
-    double t = ((x3 - x1) * dy2 - (y3 - y1) * dx2) / det;
-    double u = ((x3 - x1) * dy1 - (y3 - y1) * dx1) / det;
-    
-    if (t < (0.0 - INTERSECTION_TOLERANCE) || t > (1.0 + INTERSECTION_TOLERANCE) ||
-        u < (0.0 - INTERSECTION_TOLERANCE) || u > (1.0 + INTERSECTION_TOLERANCE))
-        return std::nullopt; 
+    if (std::abs(denom) > EPS)
+    {
+        double t = ((C.x - A.x) * v.y - (C.y - A.y) * v.x) / denom;
+        double s = ((C.x - A.x) * u.y - (C.y - A.y) * u.x) / denom;
 
-    double intersection_x = x1 + t * dx1;
-    double intersection_y = y1 + t * dy1;
+        if (t >= 0.0 && t <= 1.0 && s >= 0.0 && s <= 1.0)
+        {
+            Point P = point_add(A, point_mul(u, t));
+            return std::optional<Point>(P);
+        }
+    }
 
-    return Point{intersection_x, intersection_y};
+    Point w = point_sub(A, C);
+    double a = dot(u, u);
+    double b = dot(u, v);
+    double c = dot(v, v);
+    double d = dot(u, w);
+    double e = dot(v, w);
+    double denom2 = a * c - b * b;
+    double sc, sN, sD = denom2;
+    double tc, tN, tD = denom2;
+
+    const double EPS2 = 1e-12;
+    if (denom2 < EPS2)
+    {
+        sN = 0.0;
+        sD = 1.0;
+        tN = e;
+        tD = c;
+    }
+    else
+    {
+        sN = (b * e - c * d);
+        tN = (a * e - b * d);
+
+        if (sN < 0.0)
+        {
+            sN = 0.0;
+            tN = e;
+            tD = c;
+        }
+        else if (sN > sD)
+        {
+            sN = sD;
+            tN = e + b;
+            tD = c;
+        }
+    }
+
+    if (tN < 0.0)
+    {
+        tN = 0.0;
+        if (-d < 0.0)
+        {
+            sN = 0.0;
+        }
+        else if (-d > a)
+        {
+            sN = sD;
+        }
+        else
+        {
+            sN = -d;
+            sD = a;
+        }
+    }
+    else if (tN > tD)
+    {
+        tN = tD;
+        if ((-d + b) < 0.0)
+        {
+            sN = 0.0;
+        }
+        else if ((-d + b) > a)
+        {
+            sN = sD;
+        }
+        else
+        {
+            sN = (-d + b);
+            sD = a;
+        }
+    }
+
+    sc = (std::abs(sN) < 1e-12) ? 0.0 : sN / sD;
+    tc = (std::abs(tN) < 1e-12) ? 0.0 : tN / tD;
+
+    Point closestOnAB = point_add(A, point_mul(u, sc));
+    Point closestOnCD = point_add(C, point_mul(v, tc));
+
+    double dx = closestOnAB.x - closestOnCD.x;
+    double dy = closestOnAB.y - closestOnCD.y;
+    double closest_dist = std::sqrt(dx * dx + dy * dy);
+
+    if (closest_dist <= INTERSECTION_TOLERANCE)
+    {
+        return std::optional<Point>(Point{(closestOnAB.x + closestOnCD.x) * 0.5, (closestOnAB.y + closestOnCD.y) * 0.5});
+    }
+
+    return std::nullopt;
 }
 
 double computeAngleBetweenLines(const SegmentResult &seg1, const SegmentResult &seg2)
@@ -699,16 +787,17 @@ double computeAngleBetweenLines(const SegmentResult &seg1, const SegmentResult &
 
     dot = std::max(-1.0, std::min(1.0, dot));
 
-    double angle_rad = std::acos(dot);
+    double angle_rad = std::acos(std::abs(dot));
 
     double angle_deg = angle_rad * 180.0 / M_PI;
-
-    if (angle_deg > 90.0)
+    if (angle_deg < 60.0)
+    {
         angle_deg = 180.0 - angle_deg;
-
+    }
     return angle_deg;
 }
 
+// Burada robotun şarj istasyonu ile olan mesafesini hesaplıyoruz
 double distanceToRobot(const Point &p, double robot_x = 0.0, double robot_y = 0.0)
 {
     double dx = p.x - robot_x;
@@ -718,7 +807,7 @@ double distanceToRobot(const Point &p, double robot_x = 0.0, double robot_y = 0.
 
 std::vector<IntersectionPoint> findValidIntersections(
     const std::vector<SegmentResult> &segments,
-    double min_angle_degrees = 60.0,
+    double min_intersection_angle = 60.0,
     double robot_x = 0.0,
     double robot_y = 0.0)
 {
@@ -733,25 +822,30 @@ std::vector<IntersectionPoint> findValidIntersections(
             if (!intersection.has_value())
                 continue;
 
-            double angle = computeAngleBetweenLines(segments[i], segments[j]);
+            double angle_between_lines = computeAngleBetweenLines(segments[i], segments[j]);
 
-            if (angle >= min_angle_degrees)
+            if (angle_between_lines > min_intersection_angle)
             {
-                double dist = distanceToRobot(intersection.value(), robot_x, robot_y);
+                Point p = intersection.value();
+                double dist = distanceToRobot(p, robot_x, robot_y);
+
+                double bearing_rad = std::atan2(p.y - robot_y, p.x - robot_x);
+                double bearing_deg = bearing_rad * 180.0 / M_PI;
+                if (bearing_deg < 0.0)
+                    bearing_deg += 360.0;
 
                 IntersectionPoint ip;
-                ip.x = intersection.value().x;
-                ip.y = intersection.value().y;
-                ip.angle_degrees = angle;
+                ip.x = p.x;
+                ip.y = p.y;
+                ip.angle_degrees = angle_between_lines;
                 ip.distance_to_robot = dist;
-                ip.segment_id_1 = i + 1; 
-                ip.segment_id_2 = j + 1; 
+                ip.segment_id_1 = i + 1;
+                ip.segment_id_2 = j + 1;
 
                 valid_intersections.push_back(ip);
             }
         }
     }
-
     return valid_intersections;
 }
 
@@ -782,7 +876,7 @@ void visualize_lidar_data(
     sf::RenderWindow window(
         sf::VideoMode(sf::Vector2u(WINDOW_SIZE, WINDOW_SIZE)),
         "Lidar Segment Tespiti - SFML (6x6m Harita)");
-    window.setFramerateLimit(60); // CPU kullanımını düşürür
+    window.setFramerateLimit(60);
 
     while (window.isOpen())
     {
@@ -798,7 +892,7 @@ void visualize_lidar_data(
 
         for (float i = -WORLD_SIZE_METERS / 2.0f; i <= WORLD_SIZE_METERS / 2.0f; i += 1.0f)
         {
-            sf::Color gridColor(220, 220, 220); // Açık gri
+            sf::Color gridColor(220, 220, 220);
 
             sf::Vertex vertical_line[2];
             vertical_line[0].position = toScreenCoord(i, -WORLD_SIZE_METERS / 2.0f);
@@ -856,7 +950,7 @@ void visualize_lidar_data(
 
             sf::RectangleShape line_rect;
             line_rect.setSize(sf::Vector2f(length, LINE_THICKNESS));
-            line_rect.setFillColor(sf::Color(34, 139, 34)); // Koyu yeşil
+            line_rect.setFillColor(sf::Color(34, 139, 34));
             line_rect.setOrigin(sf::Vector2f(0.0f, LINE_THICKNESS / 2.0f));
             line_rect.setPosition(screen_start);
             line_rect.setRotation(sf::degrees(angle_deg));
@@ -868,8 +962,6 @@ void visualize_lidar_data(
             simpleLine[1].position = screen_end;
             simpleLine[1].color = sf::Color(34, 139, 34);
             window.draw(simpleLine);
-
-            // endpoint markers removed per user request
 
             if (!font.getInfo().family.empty())
             {
@@ -886,20 +978,16 @@ void visualize_lidar_data(
 
             segment_id++;
         }
-
-        // Draw intersection points and red dashed lines to robot
         for (const auto &intersection : intersections)
         {
-            // Draw intersection point as a larger circle
             sf::CircleShape intersectionCircle(6.0f);
-            intersectionCircle.setFillColor(sf::Color(255, 165, 0)); // Orange
+            intersectionCircle.setFillColor(sf::Color(255, 165, 0));
             intersectionCircle.setOutlineColor(sf::Color::Black);
             intersectionCircle.setOutlineThickness(1.5f);
             intersectionCircle.setOrigin(sf::Vector2f(6.0f, 6.0f));
             intersectionCircle.setPosition(toScreenCoord(intersection.x, intersection.y));
             window.draw(intersectionCircle);
 
-            // Draw red dashed line from robot to intersection
             sf::Vector2f robot_pos = toScreenCoord(ROBOT_X, ROBOT_Y);
             sf::Vector2f intersection_pos = toScreenCoord(intersection.x, intersection.y);
 
@@ -907,7 +995,6 @@ void visualize_lidar_data(
             float dy = intersection_pos.y - robot_pos.y;
             float total_length = std::sqrt(dx * dx + dy * dy);
 
-            // Create dashed line effect
             const float dash_length = 10.0f;
             const float gap_length = 5.0f;
             const float dash_thickness = 2.5f;
@@ -951,7 +1038,6 @@ void visualize_lidar_data(
                 is_dash = !is_dash;
             }
 
-            // Draw label with distance and angle info
             if (!font.getInfo().family.empty())
             {
                 sf::Text label(font);
@@ -974,8 +1060,7 @@ void visualize_lidar_data(
             }
         }
 
-        // Robotu en son çizerek her şeyin üzerinde görünmesini sağla
-        sf::CircleShape robot(8.0f); // Robot boyutu artırıldı (5.0 → 8.0)
+        sf::CircleShape robot(8.0f);
         robot.setFillColor(sf::Color::Red);
         robot.setOrigin(sf::Vector2f(8.0f, 8.0f));
         robot.setPosition(toScreenCoord(ROBOT_X, ROBOT_Y));
@@ -986,7 +1071,6 @@ void visualize_lidar_data(
 }
 // !!! GÖRSELLEŞTİRME BÖLÜMÜ SONU !!!
 
-// --- MAIN FONKSİYONU ---
 int main()
 {
     SimpleTomlParser config;
@@ -996,7 +1080,6 @@ int main()
         return -1;
     }
 
-    // TOML'den parametreleri çıkar
     double angle_min = config.getDouble("scan.angle_min", -M_PI);
     double angle_max = config.getDouble("scan.angle_max", M_PI);
     double angle_increment = config.getDouble("scan.angle_increment", 0.0174533);
@@ -1017,10 +1100,10 @@ int main()
     std::vector<Point> initial_data = ConvertToPoints(raw_ranges, filter_params);
 
     size_t MIN_INLIERS = 8;
-    double THRESHOLD = 0.04;
-    int MAX_ITERATIONS = 450;
-    double MAX_POINT_GAP = 0.11;
-    INTERSECTION_TOLERANCE = 0.4;
+    double THRESHOLD = 0.15;
+    int MAX_ITERATIONS = 600;
+    double MAX_POINT_GAP = 0.15;
+    INTERSECTION_TOLERANCE = 0.20;
 
     std::vector<SegmentResult> segment_list = detectLines(
         initial_data,
@@ -1028,6 +1111,55 @@ int main()
         THRESHOLD,
         MAX_ITERATIONS,
         MAX_POINT_GAP);
+
+    std::cerr << "DEBUG: INTERSECTION_TOLERANCE = " << INTERSECTION_TOLERANCE << " m\n";
+    for (size_t i = 0; i < segment_list.size(); ++i)
+    {
+        const auto &s = segment_list[i];
+        std::cerr << "d" << (i + 1) << ": (" << s.x1 << "," << s.y1 << ") - (" << s.x2 << "," << s.y2 << ")\n";
+    }
+    auto printPair = [&](size_t i, size_t j)
+    {
+        const auto &a = segment_list[i];
+        const auto &b = segment_list[j];
+        double x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2;
+        double x3 = b.x1, y3 = b.y1, x4 = b.x2, y4 = b.y2;
+        double denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+        const double EPS = 1e-12;
+        if (std::abs(denom) < EPS)
+        {
+            std::cerr << " d" << (i + 1) << " vs d" << (j + 1) << " -> PARALLEL or COINCIDENT\n";
+            return;
+        }
+        double t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+        double u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+        double ix = x1 + t * (x2 - x1);
+        double iy = y1 + t * (y2 - y1);
+
+        auto clamp = [](double v, double a, double b)
+        { return std::max(a, std::min(b, v)); };
+        double tc = clamp(t, 0.0, 1.0);
+        double uc = clamp(u, 0.0, 1.0);
+        double px = x1 + tc * (x2 - x1);
+        double py = y1 + tc * (y2 - y1);
+        double qx = x3 + uc * (x4 - x3);
+        double qy = y3 + uc * (y4 - y3);
+        double closest_dist = std::hypot(px - qx, py - qy);
+
+        double angle_deg = computeAngleBetweenLines(a, b);
+
+        std::cerr << " d" << (i + 1) << " vs d" << (j + 1)
+                  << "  t=" << t << " u=" << u
+                  << "  line_intersect=(" << ix << "," << iy << ")"
+                  << "  clamped_closest_dist=" << closest_dist << " m"
+                  << "  within_segments=" << ((t >= 0 && t <= 1 && u >= 0 && u <= 1) ? "YES" : "NO")
+                  << "  angle=" << std::fixed << std::setprecision(2) << angle_deg << "\n";
+    };
+
+    for (size_t i = 0; i < segment_list.size(); ++i)
+        for (size_t j = i + 1; j < segment_list.size(); ++j)
+            printPair(i, j);
+    std::cerr << "DEBUG: end pairwise\n\n";
 
     std::cout << "--- Tespit Edilen Dogru Segmentleri ---\n";
     std::cout << "Toplam Nokta Sayisi: " << initial_data.size() << "\n";
@@ -1050,7 +1182,7 @@ int main()
 
     std::vector<IntersectionPoint> valid_intersections = findValidIntersections(
         segment_list,
-        60.0, 
+        60.0,
         ROBOT_X,
         ROBOT_Y);
 
