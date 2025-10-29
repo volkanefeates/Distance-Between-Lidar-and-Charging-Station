@@ -1,16 +1,16 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="C:\Users\volkan\Desktop\proje1\Distance-Between-Lidar-and-Charging-Station\LidarProject\main.cpp">
+    <ClCompile Include="C:\Users\Ahmet\Desktop\prolab\Distance-Between-Lidar-and-Charging-Station\LidarProject\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <CustomBuild Include="C:\Users\volkan\Desktop\proje1\Distance-Between-Lidar-and-Charging-Station\LidarProject\CMakeLists.txt" />
+    <CustomBuild Include="C:\Users\Ahmet\Desktop\prolab\Distance-Between-Lidar-and-Charging-Station\LidarProject\CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Source Files">
-      <UniqueIdentifier>{E8A4DD66-9CA4-3C13-BB4E-3F97D4E51990}</UniqueIdentifier>
+      <UniqueIdentifier>{60A71980-9F9F-3388-807E-CF2ACF1276D8}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

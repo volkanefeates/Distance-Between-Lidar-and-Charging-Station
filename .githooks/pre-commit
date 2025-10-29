@@ -1,0 +1,37 @@
+#!/bin/sh
+# pre-commit hook: ensure only LidarProject/main.cpp is committed
+# If other files are staged, they will be unstaged automatically.
+# If LidarProject/main.cpp is not staged, the commit will be aborted.
+
+ALLOWED="LidarProject/main.cpp"
+
+# Get staged files (space/newline separated)
+STAGED_FILES=$(git diff --cached --name-only)
+
+if [ -z "${STAGED_FILES}" ]; then
+  printf "No files staged. Nothing to do.\n"
+  exit 0
+fi
+
+UNSTAGED_LIST=""
+
+for f in ${STAGED_FILES}; do
+  if [ "${f}" != "${ALLOWED}" ]; then
+    # Unstage the file
+    git reset -- "${f}"
+    UNSTAGED_LIST="${UNSTAGED_LIST}\n${f}"
+  fi
+done
+
+# After unstaging other files, check whether the allowed file is staged
+if git diff --cached --name-only | grep -Fxq "${ALLOWED}"; then
+  printf "Proceeding: committing only %s\n" "${ALLOWED}"
+  exit 0
+else
+  printf "Error: '%s' is not staged. Commit aborted.\n" "${ALLOWED}"
+  if [ -n "${UNSTAGED_LIST}" ]; then
+    printf "Files unstaged:%s\n" "${UNSTAGED_LIST}"
+  fi
+  printf "Stage '%s' and run commit again.\n" "${ALLOWED}"
+  exit 1
+fi
