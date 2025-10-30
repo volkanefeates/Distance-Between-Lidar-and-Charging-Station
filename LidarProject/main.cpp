@@ -14,6 +14,15 @@
 #include <map>
 #include <SFML/Graphics.hpp>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+#ifdef USE_LIBCURL
+#include <curl/curl.h>
+#endif
+
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -849,7 +858,10 @@ std::vector<IntersectionPoint> findValidIntersections(
     return valid_intersections;
 }
 
+// --- GÖRSELLEŞTİRME BÖLÜMÜ ---
+// Değişiklik 1: Bilgi paneli (legend) için ekstra genişlik tanımla
 constexpr int WINDOW_SIZE = 800;
+constexpr int LEGEND_WIDTH = 300; // Bilgi paneli için 300 piksel genişlik
 constexpr float WORLD_SIZE_METERS = 6.0f;
 constexpr float SCALE_FACTOR = 130.0f;
 constexpr float ROBOT_X = 0.0f;
@@ -857,11 +869,52 @@ constexpr float ROBOT_Y = 0.0f;
 
 sf::Vector2f toScreenCoord(double world_x, double world_y)
 {
+    // Bu fonksiyon değişmedi, hala 800x800'lük ana alanı kullanıyor
     float screen_x = (float)world_x * SCALE_FACTOR + WINDOW_SIZE / 2.0f;
     float screen_y = WINDOW_SIZE / 2.0f - (float)world_y * SCALE_FACTOR;
     return sf::Vector2f(screen_x, screen_y);
 }
 
+// BİLGİ PANELİ (LEGEND) İÇİN YARDIMCI ÇİZİM FONKSİYONU
+// BİLGİ PANELİ (LEGEND) İÇİN YARDIMCI ÇİZİM FONKSİYONU
+// SFML 2.6 API: setPosition(sf::Vector2f) kullanır
+void drawLegendEntry(sf::RenderWindow &window, sf::Font &font,
+                     float x, float y,
+                     sf::Shape &icon,
+                     const std::string &textLine1,
+                     const std::string &textLine2 = "")
+{
+    // Simgeyi çiz
+    icon.setPosition(sf::Vector2f(x, y + 5.0f));
+    window.draw(icon);
+
+    // Metni ayarla ve çiz
+    sf::Text legendText(font);
+    legendText.setCharacterSize(12);
+    legendText.setFillColor(sf::Color::Black);
+    float text_x = x + 25.0f;
+
+    if (!textLine2.empty())
+    {
+        // İki satırlı metin
+        legendText.setString(textLine1);
+        legendText.setPosition(sf::Vector2f(text_x, y));
+        window.draw(legendText);
+
+        legendText.setString(textLine2);
+        legendText.setPosition(sf::Vector2f(text_x, y + 14.0f));
+        window.draw(legendText);
+    }
+    else
+    {
+        // Tek satırlı metin (dikeyde ortala)
+        legendText.setString(textLine1);
+        legendText.setPosition(sf::Vector2f(text_x, y + 3.0f));
+        window.draw(legendText);
+    }
+}
+
+// GÜNCELLENMİŞ VE SFML 2.6.x (EN SON SÜRÜM) İLE TAM UYUMLU GÖRSELLEŞTİRME FONKSİYONU
 void visualize_lidar_data(
     const std::vector<Point> &all_raw_points,
     const std::vector<SegmentResult> &segments,
@@ -873,11 +926,13 @@ void visualize_lidar_data(
         std::cerr << "Hata: Font dosyasi yuklenemedi! Etiketler olmayacak." << std::endl;
     }
 
+    // SFML 2.6 API: VideoMode(sf::Vector2u)
     sf::RenderWindow window(
-        sf::VideoMode(sf::Vector2u(WINDOW_SIZE, WINDOW_SIZE)),
-        "Lidar Segment Tespiti - SFML (6x6m Harita)");
+        sf::VideoMode(sf::Vector2u(WINDOW_SIZE + LEGEND_WIDTH, WINDOW_SIZE)),
+        "Lidar Segment Tespiti - SFML (6x6m Harita + Bilgi Paneli)");
     window.setFramerateLimit(60);
 
+    // SFML 2.6 API: std::optional<sf::Event> kullanan olay döngüsü
     while (window.isOpen())
     {
         while (const std::optional<sf::Event> event = window.pollEvent())
@@ -890,6 +945,7 @@ void visualize_lidar_data(
 
         window.clear(sf::Color::White);
 
+        // --- Ana Plot Alanı (Grid ve Çerçeve) ---
         for (float i = -WORLD_SIZE_METERS / 2.0f; i <= WORLD_SIZE_METERS / 2.0f; i += 1.0f)
         {
             sf::Color gridColor(220, 220, 220);
@@ -917,6 +973,14 @@ void visualize_lidar_data(
         frame.setOutlineThickness(2.0f);
         window.draw(frame);
 
+        sf::RectangleShape legendBackground(sf::Vector2f(LEGEND_WIDTH, WINDOW_SIZE));
+        legendBackground.setPosition(sf::Vector2f(WINDOW_SIZE, 0.0f));
+        legendBackground.setFillColor(sf::Color::White);
+        legendBackground.setOutlineColor(sf::Color(220, 220, 220));
+        legendBackground.setOutlineThickness(1.0f);
+        window.draw(legendBackground);
+
+        // --- Plot Öğeleri (Noktalar, Segmentler, Kesişimler) ---
         for (const auto &p : all_raw_points)
         {
             sf::CircleShape point(4.0f);
@@ -953,15 +1017,9 @@ void visualize_lidar_data(
             line_rect.setFillColor(sf::Color(34, 139, 34));
             line_rect.setOrigin(sf::Vector2f(0.0f, LINE_THICKNESS / 2.0f));
             line_rect.setPosition(screen_start);
+            // DÜZELTME: sf::degrees() eklendi
             line_rect.setRotation(sf::degrees(angle_deg));
             window.draw(line_rect);
-
-            sf::VertexArray simpleLine(sf::PrimitiveType::Lines, 2);
-            simpleLine[0].position = screen_start;
-            simpleLine[0].color = sf::Color(34, 139, 34);
-            simpleLine[1].position = screen_end;
-            simpleLine[1].color = sf::Color(34, 139, 34);
-            window.draw(simpleLine);
 
             if (!font.getInfo().family.empty())
             {
@@ -970,7 +1028,9 @@ void visualize_lidar_data(
                 label.setCharacterSize(14);
                 label.setFillColor(sf::Color::Black);
                 sf::Vector2f screen_center((screen_start.x + screen_end.x) / 2.0f, (screen_start.y + screen_end.y) / 2.0f);
+
                 sf::FloatRect text_bounds = label.getLocalBounds();
+                // DÜZELTME: .size.x ve .size.y kullanıldı
                 label.setOrigin(sf::Vector2f(text_bounds.size.x / 2.0f, text_bounds.size.y / 2.0f));
                 label.setPosition(screen_center);
                 window.draw(label);
@@ -978,18 +1038,20 @@ void visualize_lidar_data(
 
             segment_id++;
         }
+
+        int intersection_id_counter = 1;
         for (const auto &intersection : intersections)
         {
+            sf::Vector2f intersection_pos = toScreenCoord(intersection.x, intersection.y);
+            sf::Vector2f robot_pos = toScreenCoord(ROBOT_X, ROBOT_Y);
+
             sf::CircleShape intersectionCircle(6.0f);
             intersectionCircle.setFillColor(sf::Color(255, 165, 0));
             intersectionCircle.setOutlineColor(sf::Color::Black);
             intersectionCircle.setOutlineThickness(1.5f);
             intersectionCircle.setOrigin(sf::Vector2f(6.0f, 6.0f));
-            intersectionCircle.setPosition(toScreenCoord(intersection.x, intersection.y));
+            intersectionCircle.setPosition(intersection_pos);
             window.draw(intersectionCircle);
-
-            sf::Vector2f robot_pos = toScreenCoord(ROBOT_X, ROBOT_Y);
-            sf::Vector2f intersection_pos = toScreenCoord(intersection.x, intersection.y);
 
             float dx = intersection_pos.x - robot_pos.x;
             float dy = intersection_pos.y - robot_pos.y;
@@ -1013,12 +1075,8 @@ void visualize_lidar_data(
                     float t1 = current_length / total_length;
                     float t2 = (current_length + segment_length) / total_length;
 
-                    sf::Vector2f start(
-                        robot_pos.x + t1 * dx,
-                        robot_pos.y + t1 * dy);
-                    sf::Vector2f end(
-                        robot_pos.x + t2 * dx,
-                        robot_pos.y + t2 * dy);
+                    sf::Vector2f start(robot_pos.x + t1 * dx, robot_pos.y + t1 * dy);
+                    sf::Vector2f end(robot_pos.x + t2 * dx, robot_pos.y + t2 * dy);
 
                     float seg_dx = end.x - start.x;
                     float seg_dy = end.y - start.y;
@@ -1030,53 +1088,319 @@ void visualize_lidar_data(
                     dash.setFillColor(sf::Color::Red);
                     dash.setOrigin(sf::Vector2f(0.0f, dash_thickness / 2.0f));
                     dash.setPosition(start);
+                    // DÜZELTME: sf::degrees() eklendi
                     dash.setRotation(sf::degrees(seg_angle));
                     window.draw(dash);
                 }
-
                 current_length += segment_length;
                 is_dash = !is_dash;
             }
 
             if (!font.getInfo().family.empty())
             {
-                sf::Text label(font);
+                // Kesişim Etiketi (B1 (d1nd2) formatında)
+                sf::Text intersection_label(font);
                 std::ostringstream oss;
-                oss << std::fixed << std::setprecision(2)
-                    << intersection.distance_to_robot << "m @ "
-                    << std::setprecision(1) << intersection.angle_degrees << "°";
-                label.setString(oss.str());
-                label.setCharacterSize(12);
-                label.setFillColor(sf::Color::Black);
-                label.setOutlineColor(sf::Color::White);
-                label.setOutlineThickness(1.5f);
+                oss << "B" << intersection_id_counter << " (d" << intersection.segment_id_1 << "nd" << intersection.segment_id_2 << ")";
+                intersection_label.setString(oss.str());
+                intersection_label.setCharacterSize(12);
+                intersection_label.setFillColor(sf::Color::Black);
 
+                sf::FloatRect textBounds = intersection_label.getLocalBounds();
+                sf::RectangleShape labelBg;
+                labelBg.setSize(sf::Vector2f(textBounds.size.x + 8.0f, textBounds.size.y + 8.0f));
+                labelBg.setFillColor(sf::Color(255, 255, 255, 200));
+                labelBg.setOutlineColor(sf::Color::Black);
+                labelBg.setOutlineThickness(1.0f);
+                // Sol taraftan başlasın diye origin'i sol üste al
+                labelBg.setOrigin(sf::Vector2f(0.0f, textBounds.size.y / 2.0f));
+
+                // Etiket sarı noktanın sağında olsun (12 piksel boşluk)
                 sf::Vector2f label_pos = intersection_pos;
-                label_pos.x += 12.0f;
-                label_pos.y -= 12.0f;
+                label_pos.x += 12.0f; // Sarı noktanın sağı
+                label_pos.y += 0.0f;  // Dikey olarak ortalı
 
-                label.setPosition(label_pos);
-                window.draw(label);
+                labelBg.setPosition(label_pos);
+                intersection_label.setPosition(sf::Vector2f(label_pos.x + 4.0f, label_pos.y - textBounds.size.y / 2.0f));
+
+                window.draw(labelBg);
+                window.draw(intersection_label);
+
+                // Mesafe Etiketi (Kırmızı çizginin ortasında, 1.90m formatında)
+                sf::Text dist_label(font);
+                std::ostringstream dist_oss;
+                dist_oss << std::fixed << std::setprecision(2) << intersection.distance_to_robot << "m";
+                dist_label.setString(dist_oss.str());
+                dist_label.setCharacterSize(12);
+                dist_label.setFillColor(sf::Color::Black);
+
+                sf::FloatRect distBounds = dist_label.getLocalBounds();
+                // DÜZELTME: .size.x ve .size.y kullanıldı
+                dist_label.setOrigin(sf::Vector2f(distBounds.size.x / 2.0f, distBounds.size.y / 2.0f + 2.0f));
+
+                sf::RectangleShape distLabelBg;
+                distLabelBg.setSize(sf::Vector2f(distBounds.size.x + 8.0f, distBounds.size.y + 8.0f));
+                distLabelBg.setFillColor(sf::Color(255, 255, 0));
+                distLabelBg.setOutlineColor(sf::Color::Black);
+                distLabelBg.setOutlineThickness(1.0f);
+                distLabelBg.setOrigin(distLabelBg.getSize() / 2.0f);
+
+                sf::Vector2f mid_point = (robot_pos + intersection_pos) / 2.0f;
+                dist_label.setPosition(mid_point);
+                distLabelBg.setPosition(mid_point);
+
+                window.draw(distLabelBg);
+                window.draw(dist_label);
             }
+            intersection_id_counter++;
         }
 
+        // Robot (kırmızı daire)
         sf::CircleShape robot(8.0f);
         robot.setFillColor(sf::Color::Red);
+        robot.setOutlineColor(sf::Color::Black);
+        robot.setOutlineThickness(1.0f);
         robot.setOrigin(sf::Vector2f(8.0f, 8.0f));
         robot.setPosition(toScreenCoord(ROBOT_X, ROBOT_Y));
         window.draw(robot);
+
+        // Bilgi Panelini (Legend) çiz
+        if (!font.getInfo().family.empty())
+        {
+            float legend_x = WINDOW_SIZE + 20.0f;
+            float current_y = 20.0f;
+            float line_height_simple = 25.0f;
+            float line_height_double = 40.0f;
+
+            // 1. Tum Noktalar
+            sf::CircleShape allPointsIcon(5.0f);
+            allPointsIcon.setFillColor(sf::Color(190, 220, 255, 150));
+            drawLegendEntry(window, font, legend_x, current_y, allPointsIcon, "Tum Noktalar");
+            current_y += line_height_simple;
+
+            // 2. Robot
+            sf::CircleShape robotIcon(5.0f);
+            robotIcon.setFillColor(sf::Color::Red);
+            robotIcon.setOutlineColor(sf::Color::Black);
+            robotIcon.setOutlineThickness(1.0f);
+            drawLegendEntry(window, font, legend_x, current_y, robotIcon, "Robot");
+            current_y += line_height_simple + 10.0f;
+
+            // 3. Segmentler (Dinamik)
+            for (size_t i = 0; i < segments.size(); ++i)
+            {
+                const auto &seg = segments[i];
+                std::string id_str = "d" + std::to_string(i + 1);
+
+                sf::RectangleShape lineIcon(sf::Vector2f(15.0f, 3.0f));
+                lineIcon.setFillColor(sf::Color(34, 139, 34));
+                lineIcon.setPosition(sf::Vector2f(legend_x, current_y + 10.0f));
+                window.draw(lineIcon);
+                sf::CircleShape pointIcon(3.0f);
+                pointIcon.setFillColor(sf::Color::Green);
+                pointIcon.setPosition(sf::Vector2f(legend_x + 5.0f, current_y + 7.0f));
+                window.draw(pointIcon);
+
+                double len = std::sqrt(pow(seg.x2 - seg.x1, 2) + pow(seg.y2 - seg.y1, 2));
+                std::ostringstream oss_line1, oss_line2;
+                oss_line1 << id_str << " noktalari (" << seg.inlier_count << " nokta)";
+                oss_line2 << id_str << " (" << std::fixed << std::setprecision(2) << len << "m)";
+
+                sf::Text tempText(font);
+                drawLegendEntry(window, font, legend_x, current_y, pointIcon, oss_line1.str(), oss_line2.str());
+                current_y += line_height_double;
+            }
+            current_y += 10.0f;
+
+            // 4. Kesisim
+            sf::CircleShape crossPlaceholder(5.0f, 4);
+            crossPlaceholder.setFillColor(sf::Color::Yellow);
+            drawLegendEntry(window, font, legend_x, current_y, crossPlaceholder, " 60 Derece + Kesisim");
+            current_y += line_height_simple;
+
+            // 5. Mesafe Cizgisi
+            sf::RectangleShape dashIcon(sf::Vector2f(15.0f, 2.0f));
+            dashIcon.setFillColor(sf::Color::Red);
+            drawLegendEntry(window, font, legend_x, current_y, dashIcon, "Mesafe Cizgisi");
+            current_y += line_height_simple;
+        }
 
         window.display();
     }
 }
 // !!! GÖRSELLEŞTİRME BÖLÜMÜ SONU !!!
 
+// Helper: get directory of the running executable
+static std::string getExecutableDir()
+{
+#ifdef _WIN32
+    char buffer[MAX_PATH];
+    DWORD len = GetModuleFileNameA(NULL, buffer, MAX_PATH);
+    if (len == 0 || len == MAX_PATH)
+        return std::string();
+    std::string full(buffer, buffer + len);
+    size_t pos = full.find_last_of("\\/");
+    if (pos == std::string::npos)
+        return std::string();
+    return full.substr(0, pos);
+#else
+    return std::string();
+#endif
+}
+
+// Helper: download URL to file. Use libcurl when available; on Windows fall back to URLDownloadToFile.
+#ifdef USE_LIBCURL
+static bool downloadToFile(const std::string &url, const std::string &outPath)
+{
+    CURL *curl = curl_easy_init();
+    if (!curl)
+    {
+        std::cerr << "curl_easy_init() failed\n";
+        return false;
+    }
+
+    FILE *fp = fopen(outPath.c_str(), "wb");
+    if (!fp)
+    {
+        std::cerr << "Failed to open output file for writing: " << outPath << "\n";
+        curl_easy_cleanup(curl);
+        return false;
+    }
+
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, nullptr);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+
+    CURLcode res = curl_easy_perform(curl);
+    fclose(fp);
+    if (res != CURLE_OK)
+    {
+        std::cerr << "libcurl error: " << curl_easy_strerror(res) << "\n";
+        curl_easy_cleanup(curl);
+        return false;
+    }
+
+    curl_easy_cleanup(curl);
+    return true;
+}
+#else
+#ifdef _WIN32
+#include <urlmon.h>
+#pragma comment(lib, "urlmon.lib")
+static bool downloadToFile(const std::string &url, const std::string &outPath)
+{
+    HRESULT hr = URLDownloadToFileA(NULL, url.c_str(), outPath.c_str(), 0, NULL);
+    if (hr != S_OK)
+    {
+        std::cerr << "URLDownloadToFile failed, HRESULT=" << std::hex << hr << std::dec << "\n";
+        return false;
+    }
+    return true;
+}
+#else
+static bool downloadToFile(const std::string &url, const std::string &outPath)
+{
+    (void)url;
+    (void)outPath;
+    std::cerr << "downloadToFile: no implementation for this platform\n";
+    return false;
+}
+#endif
+#endif
+
+static void printMenu()
+{
+    std::cout << "\nLidar TOML kaynagini secin:\n";
+    std::cout << "0 - Varsayilan yerel: scan_data_NaN.toml\n";
+    std::cout << "1 - http://abilgisayar.kocaeli.edu.tr/lidar1.toml\n";
+    std::cout << "2 - http://abilgisayar.kocaeli.edu.tr/lidar2.toml\n";
+    std::cout << "3 - http://abilgisayar.kocaeli.edu.tr/lidar3.toml\n";
+    std::cout << "4 - http://abilgisayar.kocaeli.edu.tr/lidar4.toml\n";
+    std::cout << "5 - http://abilgisayar.kocaeli.edu.tr/lidar5.toml\n";
+    std::cout << "6 - Manuel URL gir\n";
+    std::cout << "7 - Yerel dosya yolu gir\n";
+    std::cout << "Seciminizi girin: ";
+}
+
 int main()
 {
+    const std::vector<std::string> urls = {
+        "http://abilgisayar.kocaeli.edu.tr/lidar1.toml",
+        "http://abilgisayar.kocaeli.edu.tr/lidar2.toml",
+        "http://abilgisayar.kocaeli.edu.tr/lidar3.toml",
+        "http://abilgisayar.kocaeli.edu.tr/lidar4.toml",
+        "http://abilgisayar.kocaeli.edu.tr/lidar5.toml"};
+
     SimpleTomlParser config;
-    if (!config.loadFromFile("scan_data_NaN.toml"))
+    printMenu();
+    std::string choiceLine;
+    if (!std::getline(std::cin, choiceLine))
     {
-        std::cerr << "HATA: scan_data_NaN.toml dosyasi yuklenemedi!\n";
+        std::cerr << "Girdi okunamadi." << std::endl;
+        return -1;
+    }
+    int choice = 0;
+    try
+    {
+        choice = std::stoi(choiceLine);
+    }
+    catch (...)
+    {
+        choice = -1;
+    }
+
+    bool loaded = false;
+    std::string exeDir = getExecutableDir();
+    std::string tempPath = exeDir.empty() ? "downloaded.toml" : (exeDir + "\\downloaded.toml");
+
+    if (choice == 0)
+    {
+        loaded = config.loadFromFile("scan_data_NaN.toml");
+    }
+    else if (choice >= 1 && choice <= 5)
+    {
+        std::string url = urls[choice - 1];
+        std::cout << "Indiriliyor: " << url << std::endl;
+        if (downloadToFile(url, tempPath))
+        {
+            std::cout << "Indirme basarili, yukleniyor...\n";
+            loaded = config.loadFromFile(tempPath);
+        }
+        else
+        {
+            std::cerr << "Uzak sunucuya baglanamadi veya indirme basarisiz. Yedek yerel dosya deneniyor...\n";
+            std::string fallback = "toml_files/lidar" + std::to_string(choice) + ".toml";
+            loaded = config.loadFromFile(fallback);
+        }
+    }
+    else if (choice == 6)
+    {
+        std::cout << "URL girin: ";
+        std::string url;
+        if (!std::getline(std::cin, url))
+            return -1;
+        if (downloadToFile(url, tempPath))
+            loaded = config.loadFromFile(tempPath);
+    }
+    else if (choice == 7)
+    {
+        std::cout << "Dosya yolu girin: ";
+        std::string path;
+        if (!std::getline(std::cin, path))
+            return -1;
+        loaded = config.loadFromFile(path);
+    }
+    else
+    {
+        std::cerr << "Gecersiz secim." << std::endl;
+        return -1;
+    }
+
+    if (!loaded)
+    {
+        std::cerr << "HATA: TOML verisi yuklenemedi." << std::endl;
         return -1;
     }
 
@@ -1102,8 +1426,8 @@ int main()
     size_t MIN_INLIERS = 8;
     double THRESHOLD = 0.15;
     int MAX_ITERATIONS = 600;
-    double MAX_POINT_GAP = 0.15;
-    INTERSECTION_TOLERANCE = 0.20;
+    double MAX_POINT_GAP = 0.13;
+    INTERSECTION_TOLERANCE = 0.30;
 
     std::vector<SegmentResult> segment_list = detectLines(
         initial_data,
@@ -1112,73 +1436,9 @@ int main()
         MAX_ITERATIONS,
         MAX_POINT_GAP);
 
-    std::cerr << "DEBUG: INTERSECTION_TOLERANCE = " << INTERSECTION_TOLERANCE << " m\n";
-    for (size_t i = 0; i < segment_list.size(); ++i)
-    {
-        const auto &s = segment_list[i];
-        std::cerr << "d" << (i + 1) << ": (" << s.x1 << "," << s.y1 << ") - (" << s.x2 << "," << s.y2 << ")\n";
-    }
-    auto printPair = [&](size_t i, size_t j)
-    {
-        const auto &a = segment_list[i];
-        const auto &b = segment_list[j];
-        double x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2;
-        double x3 = b.x1, y3 = b.y1, x4 = b.x2, y4 = b.y2;
-        double denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-        const double EPS = 1e-12;
-        if (std::abs(denom) < EPS)
-        {
-            std::cerr << " d" << (i + 1) << " vs d" << (j + 1) << " -> PARALLEL or COINCIDENT\n";
-            return;
-        }
-        double t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
-        double u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
-        double ix = x1 + t * (x2 - x1);
-        double iy = y1 + t * (y2 - y1);
-
-        auto clamp = [](double v, double a, double b)
-        { return std::max(a, std::min(b, v)); };
-        double tc = clamp(t, 0.0, 1.0);
-        double uc = clamp(u, 0.0, 1.0);
-        double px = x1 + tc * (x2 - x1);
-        double py = y1 + tc * (y2 - y1);
-        double qx = x3 + uc * (x4 - x3);
-        double qy = y3 + uc * (y4 - y3);
-        double closest_dist = std::hypot(px - qx, py - qy);
-
-        double angle_deg = computeAngleBetweenLines(a, b);
-
-        std::cerr << " d" << (i + 1) << " vs d" << (j + 1)
-                  << "  t=" << t << " u=" << u
-                  << "  line_intersect=(" << ix << "," << iy << ")"
-                  << "  clamped_closest_dist=" << closest_dist << " m"
-                  << "  within_segments=" << ((t >= 0 && t <= 1 && u >= 0 && u <= 1) ? "YES" : "NO")
-                  << "  angle=" << std::fixed << std::setprecision(2) << angle_deg << "\n";
-    };
-
-    for (size_t i = 0; i < segment_list.size(); ++i)
-        for (size_t j = i + 1; j < segment_list.size(); ++j)
-            printPair(i, j);
-    std::cerr << "DEBUG: end pairwise\n\n";
-
     std::cout << "--- Tespit Edilen Dogru Segmentleri ---\n";
     std::cout << "Toplam Nokta Sayisi: " << initial_data.size() << "\n";
     std::cout << "Toplam Segment Sayisi: " << segment_list.size() << "\n";
-    std::cout << "----------------------------------------------------------------------\n";
-    std::cout << " ID |     X1   |     Y1   |     X2   |     Y2   | INLIERS\n";
-    std::cout << "----|----------|----------|----------|----------|----------\n";
-
-    int id = 1;
-    for (const auto &seg : segment_list)
-    {
-        std::cout << std::setw(3) << id++ << " | "
-                  << std::setw(8) << std::fixed << std::setprecision(4) << seg.x1 << " | "
-                  << std::setw(8) << std::fixed << std::setprecision(4) << seg.y1 << " | "
-                  << std::setw(8) << std::fixed << std::setprecision(4) << seg.x2 << " | "
-                  << std::setw(8) << std::fixed << std::setprecision(4) << seg.y2 << " | "
-                  << std::setw(8) << seg.inlier_count;
-        std::cout << "\n";
-    }
 
     std::vector<IntersectionPoint> valid_intersections = findValidIntersections(
         segment_list,
@@ -1186,22 +1446,8 @@ int main()
         ROBOT_X,
         ROBOT_Y);
 
-    std::cout << "\n--- Tespit Edilen Kesisim Noktalari (Aci >= 60 Derece) ---\n";
-    std::cout << "Toplam Gecerli Kesisim Sayisi: " << valid_intersections.size() << "\n";
-    std::cout << "-----------------------------------------------------------------------------------------------\n";
-    std::cout << " Segment 1 | Segment 2 |     X     |     Y     |   Aci (°)  | Robot Mesafesi (m)\n";
-    std::cout << "-----------|-----------|-----------|-----------|------------|--------------------\n";
-
-    for (const auto &intersection : valid_intersections)
-    {
-        std::cout << std::setw(10) << ("d" + std::to_string(intersection.segment_id_1)) << " | "
-                  << std::setw(9) << ("d" + std::to_string(intersection.segment_id_2)) << " | "
-                  << std::setw(9) << std::fixed << std::setprecision(4) << intersection.x << " | "
-                  << std::setw(9) << std::fixed << std::setprecision(4) << intersection.y << " | "
-                  << std::setw(10) << std::fixed << std::setprecision(2) << intersection.angle_degrees << " | "
-                  << std::setw(18) << std::fixed << std::setprecision(4) << intersection.distance_to_robot;
-        std::cout << "\n";
-    }
+    // Yazdir: bulunan gecerli kesisim sayisi
+    std::cout << "Toplam Kesisim Sayisi: " << valid_intersections.size() << "\n";
 
     visualize_lidar_data(initial_data, segment_list, valid_intersections);
 
