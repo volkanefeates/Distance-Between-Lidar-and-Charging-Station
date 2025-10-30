@@ -17,13 +17,9 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <urlmon.h>
-#pragma comment(lib, "urlmon.lib")
 #endif
 
-#ifdef USE_LIBCURL
 #include <curl/curl.h>
-#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -1103,31 +1099,39 @@ static std::string getExecutableDir()
 // Helper: download URL to file using URLDownloadToFile (Windows)
 static bool downloadToFile(const std::string &url, const std::string &outPath)
 {
-#if defined(USE_LIBCURL)
+    // Unconditional libcurl usage. Project must link against libcurl.
     CURL *curl = curl_easy_init();
     if (!curl)
+    {
+        std::cerr << "curl_easy_init() failed\n";
         return false;
+    }
+
     FILE *fp = fopen(outPath.c_str(), "wb");
     if (!fp)
     {
+        std::cerr << "Failed to open output file for writing: " << outPath << "\n";
         curl_easy_cleanup(curl);
         return false;
     }
+
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, nullptr);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, fp);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+
     CURLcode res = curl_easy_perform(curl);
     fclose(fp);
+    if (res != CURLE_OK)
+    {
+        std::cerr << "libcurl error: " << curl_easy_strerror(res) << "\n";
+        curl_easy_cleanup(curl);
+        return false;
+    }
+
     curl_easy_cleanup(curl);
-    return (res == CURLE_OK);
-#elif defined(_WIN32)
-    HRESULT hr = URLDownloadToFileA(nullptr, url.c_str(), outPath.c_str(), 0, nullptr);
-    return SUCCEEDED(hr);
-#else
-    (void)url; (void)outPath; return false;
-#endif
+    return true;
 }
 
 static void printMenu()

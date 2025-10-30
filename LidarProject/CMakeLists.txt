@@ -20,6 +20,9 @@ find_package(SFML COMPONENTS Graphics Window System CONFIG REQUIRED)
 # the code falls back to the Windows API download helper.
 find_package(CURL)
 
+find_package(CURL REQUIRED)
+target_link_libraries(LidarProject PRIVATE CURL::libcurl)
+
 # Executable oluştur
 add_executable(LidarProject main.cpp)
 
